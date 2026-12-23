@@ -60,11 +60,15 @@ def friedman_by_organ(df: pd.DataFrame, metric: str) -> pd.DataFrame:
     results = []
     for oi, organ in enumerate(organs):
         organ_data = arr[:, oi, :]  # patients x techniques
-        if np.isnan(organ_data).any():
+        complete = ~np.isnan(organ_data).any(axis=1)  # drop only patients missing this organ
+        n_used = int(complete.sum())
+        if n_used < 3:  # Friedman needs >=3 blocks
+            results.append({"Organ": organ, "Metric": metric, "friedman_stat": np.nan,
+                            "p_value": np.nan, "n_patients": n_used, "n_dropped": len(patients) - n_used})
             continue
-        stat, p = stats.friedmanchisquare(*[organ_data[:, ti] for ti in range(len(techniques))])
-        results.append({"Organ": organ, "Metric": metric,
-                         "friedman_stat": stat, "p_value": p, "n_patients": len(patients)})
+        stat, p = stats.friedmanchisquare(*[organ_data[complete, ti] for ti in range(len(techniques))])
+        results.append({"Organ": organ, "Metric": metric, "friedman_stat": stat, "p_value": p,
+                        "n_patients": n_used, "n_dropped": len(patients) - n_used})
     return pd.DataFrame(results)
 
 
@@ -104,7 +108,11 @@ def pairwise_wilcoxon(df: pd.DataFrame, metric: str, organ: str,
 
     rows = []
     for i, j in combinations(range(len(techniques)), 2):
-        stat, p = stats.wilcoxon(organ_data[:, i], organ_data[:, j])
+        pair = organ_data[:, [i, j]]
+        pair = pair[~np.isnan(pair).any(axis=1)]  # complete pairs only
+        if len(pair) < 6:  # Wilcoxon needs >=6 pairs for a meaningful p
+            continue
+        stat, p = stats.wilcoxon(pair[:, 0], pair[:, 1])
         rows.append({"Organ": organ, "Metric": metric,
                       "Technique_A": techniques[i], "Technique_B": techniques[j],
                       "wilcoxon_stat": stat, "p_raw": p})
