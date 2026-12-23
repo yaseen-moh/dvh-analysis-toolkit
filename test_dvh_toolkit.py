@@ -51,3 +51,14 @@ if __name__ == "__main__":
     test_pairwise_wilcoxon_correction_applied()
     test_variance_decomposition_sums_to_100_pct()
     print("All tests passed.")
+
+
+def test_friedman_keeps_organ_with_partial_nan():
+    # One patient missing L_Parotid for one technique: organ must not vanish
+    df2 = df.copy()
+    df2.loc[(df2["PatientID"] == "P01") & (df2["Organ"] == "L_Parotid") & (df2["Technique"] == "KT"), "Dmean_Gy"] = np.nan
+    result = friedman_by_organ(df2, "Dmean_Gy")
+    row = result[result["Organ"] == "L_Parotid"].iloc[0]
+    assert row["n_patients"] == len(df["PatientID"].unique()) - 1
+    assert row["n_dropped"] == 1
+    assert np.isfinite(row["p_value"])
